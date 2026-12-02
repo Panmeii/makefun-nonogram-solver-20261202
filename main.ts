@@ -399,12 +399,31 @@ function probeTrial(
  * on puzzles where it actually moves.
  */
 function probe(grid: Int8Array, puzzle: Puzzle, work: WorkState, probeBudget: number): void {
+  const { width, height } = puzzle;
   let spent = 0;
   for (let round = 0; round < 12; round++) {
     if (spent >= probeBudget || work.spent >= work.budget) return;
     const unknownsBefore = countUnknown(grid);
+    // Probe the most constrained cells first: a cell on a line with few
+    // unknowns left is likelier to force a value, and each deduction it
+    // yields strengthens the trials that follow in the same round.
+    const rowU = new Int32Array(height);
+    const colU = new Int32Array(width);
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i] === UNKNOWN) {
+        rowU[Math.floor(i / width)]!++;
+        colU[i % width]!++;
+      }
+    }
+    const cells: number[] = [];
+    for (let i = 0; i < grid.length; i++) if (grid[i] === UNKNOWN) cells.push(i);
+    cells.sort((a, b) => {
+      const ka = Math.min(rowU[Math.floor(a / width)]!, colU[a % width]!);
+      const kb = Math.min(rowU[Math.floor(b / width)]!, colU[b % width]!);
+      return ka !== kb ? ka - kb : a - b;
+    });
     let deduced = 0;
-    for (let cell = 0; cell < grid.length; cell++) {
+    for (const cell of cells) {
       if (spent >= probeBudget || work.spent >= work.budget) return;
       if (grid[cell] !== UNKNOWN) continue;
       const forced = probeTrial(grid, puzzle, cell, work);
